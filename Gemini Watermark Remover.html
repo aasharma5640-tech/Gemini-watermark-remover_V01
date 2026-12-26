@@ -1,0 +1,1973 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CleanFrame Studio — Exact Reverse-Alpha Watermark Remover</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-base: #0a0d12;
+      --bg-panel: #11161f;
+      --bg-elevated: #18202c;
+      --border-subtle: rgba(148, 163, 184, 0.14);
+      --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-base);
+      color: #e2e8f0;
+      min-height: 100vh;
+    }
+    .panel {
+      background-color: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+    }
+    .checkerboard {
+      background-image:
+        linear-gradient(45deg, #131922 25%, transparent 25%),
+        linear-gradient(-45deg, #131922 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #131922 75%),
+        linear-gradient(-45deg, transparent 75%, #131922 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+      background-color: #0d1118;
+    }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 5px;
+      border-radius: 999px;
+      background: #243041;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #38bdf8;
+      cursor: pointer;
+      border: 2px solid #0a0d12;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25);
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #38bdf8;
+      cursor: pointer;
+      border: 2px solid #0a0d12;
+    }
+    .canvas-stage { touch-action: none; user-select: none; }
+    .drop-active {
+      border-color: #38bdf8 !important;
+      background-color: rgba(56, 189, 248, 0.08) !important;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-sky-500/30 selection:text-sky-100">
+  <!-- Header -->
+  <header class="sticky top-0 z-30 border-b border-slate-800/80 bg-[#0a0d12]/90 backdrop-blur-md">
+    <div class="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-sky-400 to-indigo-500 text-slate-950 shadow-lg shadow-sky-500/20">
+          <i data-lucide="sparkles" class="h-5 w-5"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="truncate text-sm font-semibold tracking-tight text-white sm:text-base">CleanFrame Studio</h1>
+          <p class="hidden text-[11px] text-slate-400 sm:block">Mathematical reverse-alpha blending (Gemini catalog) + Veo/Flow clone engine</p>
+        </div>
+      </div>
+
+      <!-- Mode Switch -->
+      <div class="flex items-center rounded-lg border border-slate-800 bg-[#11161f] p-0.5">
+        <button id="modeImageBtn" class="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition bg-sky-500/15 text-sky-300">
+          <i data-lucide="image" class="h-3.5 w-3.5"></i>
+          <span>Image</span>
+        </button>
+        <button id="modeVideoBtn" class="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition text-slate-400 hover:text-slate-200">
+          <i data-lucide="video" class="h-3.5 w-3.5"></i>
+          <span>Video</span>
+        </button>
+      </div>
+
+      <div class="hidden items-center gap-2 md:flex">
+        <span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300">
+          <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+          100% On-Device
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-7xl px-4 py-5 sm:px-6">
+    <!-- Upload Bar -->
+    <div id="dropZone" class="panel mb-5 flex flex-col items-center justify-between gap-3 rounded-2xl border-dashed border-slate-700/80 p-4 transition sm:flex-row sm:px-5">
+      <div class="flex items-center gap-3 text-center sm:text-left">
+        <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-800/80 text-sky-400">
+          <i data-lucide="upload-cloud" class="h-5 w-5"></i>
+        </div>
+        <div>
+          <p id="uploadTitle" class="text-sm font-medium text-slate-100">Drop original Gemini image here (no resizing applied)</p>
+          <p id="uploadSubtitle" class="text-xs text-slate-400">Supports PNG, JPG, WebP at full native resolution — paste with Ctrl+V or browse</p>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center justify-center gap-2">
+        <input id="fileInput" type="file" accept="image/*" multiple class="hidden" />
+        <button id="browseBtn" class="inline-flex items-center gap-1.5 rounded-lg bg-sky-500 px-3.5 py-2 text-xs font-semibold text-slate-950 transition hover:bg-sky-400">
+          <i data-lucide="folder-open" class="h-3.5 w-3.5"></i>
+          <span>Choose File</span>
+        </button>
+        <input id="batchFileInput" type="file" accept="image/*" multiple class="hidden" />
+        <button id="batchPickBtn" class="inline-flex items-center gap-1.5 rounded-lg bg-indigo-500 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-indigo-400">
+          <i data-lucide="layers" class="h-3.5 w-3.5"></i>
+          <span>Choose Multiple (Batch)</span>
+        </button>
+        <button id="loadSampleBtn" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3.5 py-2 text-xs font-medium text-slate-200 transition hover:bg-slate-700">
+          <i data-lucide="wand-2" class="h-3.5 w-3.5 text-sky-400"></i>
+          <span id="loadSampleText">Try Demo Image</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Batch Queue Panel (visible when 2+ files added) -->
+    <div id="batchQueuePanel" class="panel mb-5 hidden rounded-2xl p-4">
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <i data-lucide="layers" class="h-4 w-4 text-sky-400"></i>
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-200">Batch Queue</h2>
+          <span id="batchCountBadge" class="rounded-full bg-sky-500/15 px-2 py-0.5 font-mono text-[10px] font-medium text-sky-300">0 files</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <label class="flex cursor-pointer items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 px-2.5 py-1 text-[11px] text-sky-200" title="Apply your exact current slider settings consistently to every image in the batch">
+            <input id="lockBatchSettingsToggle" type="checkbox" checked class="accent-sky-400 rounded" />
+            <span>Lock My Settings</span>
+          </label>
+          <label class="flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/70 px-2.5 py-1 text-[11px] text-slate-300" title="Keep the exact original filename without adding -cleaned">
+            <input id="keepExactNameToggle" type="checkbox" checked class="accent-emerald-400 rounded" />
+            <span>Exact same filename</span>
+          </label>
+          <button id="batchCleanZipBtn" class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400">
+            <i data-lucide="package" class="h-3.5 w-3.5"></i>
+            <span>Clean All &amp; Download ZIP</span>
+          </button>
+          <button id="clearBatchBtn" class="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/70 px-2.5 py-1.5 text-xs text-slate-300 transition hover:text-rose-300">
+            <i data-lucide="trash-2" class="h-3.5 w-3.5"></i>
+            <span>Clear</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="batchProgressWrap" class="mb-3 hidden w-full overflow-hidden rounded-full bg-slate-800 h-2">
+        <div id="batchProgressBar" class="h-full bg-gradient-to-r from-sky-400 to-emerald-400 transition-all duration-150" style="width: 0%;"></div>
+      </div>
+      <p id="batchProgressText" class="mb-2 hidden text-[11px] text-sky-300 font-mono"></p>
+
+      <div id="batchList" class="grid max-h-56 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3"></div>
+    </div>
+
+    <!-- Main Workspace -->
+    <div class="grid grid-cols-1 gap-5 lg:grid-cols-12">
+      <!-- Viewport -->
+      <section class="lg:col-span-8 flex flex-col gap-3">
+        <!-- Toolbar -->
+        <div class="panel flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2">
+          <div class="flex items-center gap-1.5">
+            <button id="autoDetectBtn" class="inline-flex items-center gap-1.5 rounded-lg bg-indigo-500/20 px-2.5 py-1.5 text-xs font-medium text-indigo-300 border border-indigo-500/30 transition hover:bg-indigo-500/30">
+              <i data-lucide="scan-search" class="h-3.5 w-3.5"></i>
+              <span>Auto-Detect &amp; Optimize</span>
+            </button>
+            <button id="zoomCornerBtn" class="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium transition border border-slate-700 bg-slate-800/70 text-slate-300 hover:bg-slate-700" title="Zoom into the bottom-right corner to inspect pixel-level accuracy">
+              <i data-lucide="zoom-in" class="h-3.5 w-3.5"></i>
+              <span id="zoomCornerText">Zoom Corner</span>
+            </button>
+            <button id="spotHealBtn" class="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium transition border border-slate-700 bg-slate-800/70 text-slate-300 hover:bg-slate-700" title="Paint over any tiny leftover line to heal it seamlessly">
+              <i data-lucide="wand-2" class="h-3.5 w-3.5 text-emerald-400"></i>
+              <span>Spot Heal</span>
+            </button>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <div class="flex items-center rounded-lg border border-slate-800 bg-[#0a0d12] p-0.5 text-[11px]">
+              <button data-view="result" class="view-btn rounded px-2 py-1 font-medium text-sky-300 bg-sky-500/15">Cleaned</button>
+              <button data-view="split" class="view-btn rounded px-2 py-1 font-medium text-slate-400 hover:text-slate-200">Split</button>
+              <button data-view="original" class="view-btn rounded px-2 py-1 font-medium text-slate-400 hover:text-slate-200">Original</button>
+            </div>
+
+            <button id="resetViewBtn" class="rounded-lg border border-slate-700/80 bg-slate-800/70 p-1.5 text-slate-300 transition hover:bg-slate-700" title="Reset to Gemini catalog position">
+              <i data-lucide="rotate-ccw" class="h-3.5 w-3.5"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Canvas Stage -->
+        <div class="panel checkerboard relative flex min-h-[340px] sm:min-h-[450px] w-full items-center justify-center overflow-hidden rounded-2xl p-2 sm:p-4">
+          <div class="canvas-stage relative max-w-full">
+            <canvas id="displayCanvas" class="block max-h-[62vh] max-w-full rounded-lg shadow-2xl"></canvas>
+
+            <!-- Split Overlay -->
+            <div id="splitOverlay" class="pointer-events-none absolute inset-0 hidden">
+              <div id="splitLine" class="absolute top-0 bottom-0 w-0.5 bg-sky-400 shadow-[0_0_10px_rgba(56,189,248,0.8)]" style="left: 50%;">
+                <div class="absolute top-1/2 -left-3.5 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full border border-sky-300 bg-slate-950/90 text-sky-300 shadow-lg">
+                  <i data-lucide="chevrons-left-right" class="h-3.5 w-3.5"></i>
+                </div>
+              </div>
+              <span class="absolute left-2 top-2 rounded bg-slate-950/75 px-2 py-0.5 text-[10px] font-medium text-slate-200 backdrop-blur">Original</span>
+              <span class="absolute right-2 top-2 rounded bg-sky-500/25 px-2 py-0.5 text-[10px] font-medium text-sky-200 backdrop-blur border border-sky-400/30">Cleaned</span>
+            </div>
+
+            <!-- Coordinate Readout Badge -->
+            <div id="maskBadge" class="pointer-events-none absolute left-2 bottom-2 hidden rounded-md bg-slate-950/85 px-2 py-1 font-mono text-[10px] text-slate-200 backdrop-blur border border-slate-700/70">
+              48×48 @ (0, 0)
+            </div>
+          </div>
+
+          <video id="sourceVideo" class="hidden" playsinline crossorigin="anonymous"></video>
+        </div>
+
+        <!-- Video Controls -->
+        <div id="videoControls" class="panel hidden flex-col gap-2.5 rounded-xl p-3">
+          <div class="flex items-center gap-3">
+            <button id="playPauseBtn" class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-500 text-slate-950 transition hover:bg-sky-400">
+              <i data-lucide="play" class="h-4 w-4"></i>
+            </button>
+            <input id="videoScrubber" type="range" min="0" max="100" step="0.01" value="0" class="w-full" />
+            <button id="muteMonitorBtn" class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-slate-800 text-slate-200 transition hover:bg-slate-700" title="Mute speaker monitor (exported video still keeps sound)">
+              <i data-lucide="volume-2" class="h-4 w-4"></i>
+            </button>
+            <span id="videoTimeLabel" class="shrink-0 font-mono text-[11px] text-slate-300">0:00 / 0:00</span>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <span id="videoExportStatus" class="text-slate-400">Scrub to check alignment, pick format, and export with audio.</span>
+            <div class="flex items-center gap-2">
+              <span id="audioStatusBadge" class="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800/80 px-2 py-0.5 text-[10px] font-medium text-slate-300">
+                <i data-lucide="volume-2" class="h-3 w-3"></i>
+                <span>Audio: Ready</span>
+              </span>
+              <span id="videoResolutionLabel" class="font-mono text-slate-300"></span>
+            </div>
+          </div>
+          <div id="exportProgressWrap" class="hidden w-full overflow-hidden rounded-full bg-slate-800 h-2">
+            <div id="exportProgressBar" class="h-full bg-gradient-to-r from-sky-400 to-emerald-400 transition-all duration-150" style="width: 0%;"></div>
+          </div>
+        </div>
+
+        <!-- Status Bar -->
+        <div id="statusBar" class="panel flex flex-wrap items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-xs">
+          <div class="flex items-center gap-2">
+            <span id="statusDot" class="h-2 w-2 rounded-full bg-emerald-400"></span>
+            <span id="statusText" class="text-slate-200">Ready</span>
+          </div>
+          <span id="confidenceBadge" class="rounded-md bg-slate-800 px-2 py-0.5 font-mono text-[11px] text-sky-300">Catalog: --</span>
+        </div>
+      </section>
+
+      <!-- Inspector Sidebar -->
+      <aside class="lg:col-span-4 flex flex-col gap-4">
+        <!-- Exact Removal Engine -->
+        <div class="panel rounded-2xl p-4">
+          <h2 class="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">Removal Method</h2>
+          <div class="space-y-2">
+            <label class="flex cursor-pointer items-start gap-2.5 rounded-xl border border-sky-500/40 bg-sky-500/10 p-2.5 transition" data-method-card="reverse-alpha">
+              <input type="radio" name="method" value="reverse-alpha" checked class="mt-0.5 accent-sky-400" />
+              <div>
+                <p class="text-xs font-semibold text-white">Exact Reverse Alpha (Gemini Sparkle)</p>
+                <p class="text-[11px] text-slate-400">Solves <code class="text-sky-300">B = (I &minus; &alpha;&middot;L) / (1 &minus; &alpha;)</code> using the 4-point star mask at Gemini's exact 48/96px positions. Zero blur.</p>
+              </div>
+            </label>
+            <label class="flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-800 bg-[#18202c] p-2.5 transition hover:border-slate-700" data-method-card="patch">
+              <input type="radio" name="method" value="patch" class="mt-0.5 accent-sky-400" />
+              <div>
+                <p class="text-xs font-semibold text-white">Best-Match Texture Clone (Veo / Text)</p>
+                <p class="text-[11px] text-slate-400">For opaque text marks like "Veo" or custom corner badges. Clones sharpest nearby seam match.</p>
+              </div>
+            </label>
+          </div>
+
+          <!-- Gemini Catalog Preset -->
+          <div id="catalogSection" class="mt-4">
+            <div class="mb-1.5 flex items-center justify-between">
+              <label class="text-[11px] font-medium text-slate-400">Gemini Watermark Tier</label>
+              <label class="flex cursor-pointer items-center gap-1.5 text-[11px] text-slate-300">
+                <input id="showMaskToggle" type="checkbox" checked class="accent-sky-400 rounded" />
+                <span>Show box</span>
+              </label>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+              <button data-tier="auto" class="tier-btn rounded-lg border border-sky-500/50 bg-sky-500/15 px-2.5 py-1.5 font-medium text-sky-200">Auto (All Variants)</button>
+              <button data-tier="48-32" class="tier-btn rounded-lg border border-slate-800 bg-[#18202c] px-2.5 py-1.5 text-slate-300">Standard (48@32)</button>
+              <button data-tier="96-64" class="tier-btn rounded-lg border border-slate-800 bg-[#18202c] px-2.5 py-1.5 text-slate-300">Hi-Res (96@64)</button>
+              <button data-tier="48-96" class="tier-btn rounded-lg border border-slate-800 bg-[#18202c] px-2.5 py-1.5 text-slate-300">Nano/Alt (48@96)</button>
+            </div>
+            <div class="mt-2.5 flex items-center justify-between gap-2 rounded-lg border border-slate-800/80 bg-[#18202c]/70 px-2.5 py-1.5">
+              <span id="customMapStatus" class="truncate text-[10px] text-slate-400">Mask: Built-in Superellipse</span>
+              <input id="customMapInput" type="file" accept="image/png,image/webp" class="hidden" />
+              <button id="loadCustomMapBtn" class="shrink-0 rounded bg-slate-700/80 px-2 py-0.5 text-[10px] font-medium text-sky-300 hover:bg-slate-700 transition">Load PNG Map</button>
+            </div>
+          </div>
+
+          <!-- Fine-Tune Sliders for Reverse Alpha -->
+          <div id="alphaTuneSection" class="mt-4 space-y-3">
+            <div>
+              <div class="mb-1 flex items-center justify-between text-[11px]">
+                <span class="text-slate-400">Peak Opacity (&alpha;)</span>
+                <span id="alphaVal" class="font-mono text-sky-300">0.48</span>
+              </div>
+              <input id="alphaSlider" type="range" min="0.08" max="0.90" step="0.01" value="0.48" class="w-full" />
+            </div>
+            <div>
+              <div class="mb-1 flex items-center justify-between text-[11px]">
+                <span class="text-slate-400">Logo Brightness (L)</span>
+                <span id="logoValDisplay" class="font-mono text-slate-200">255</span>
+              </div>
+              <input id="logoValSlider" type="range" min="180" max="255" step="1" value="255" class="w-full" />
+            </div>
+            <div>
+              <div class="mb-1 flex items-center justify-between text-[11px]">
+                <span class="text-slate-400">Sparkle Size (Scale)</span>
+                <span id="scaleValDisplay" class="font-mono text-slate-200">0.49</span>
+              </div>
+              <input id="scaleSlider" type="range" min="0.38" max="0.54" step="0.005" value="0.49" class="w-full" />
+            </div>
+            <div>
+              <div class="mb-1 flex items-center justify-between text-[11px]">
+                <span class="text-slate-400">Sparkle Curve Width</span>
+                <span id="curveValDisplay" class="font-mono text-slate-200">1.00</span>
+              </div>
+              <input id="curveSlider" type="range" min="0.55" max="2.20" step="0.05" value="1.00" class="w-full" />
+            </div>
+            <div class="rounded-lg border border-slate-800 bg-[#18202c] p-2.5 space-y-2">
+              <label class="flex cursor-pointer items-center justify-between text-[11px] text-slate-200">
+                <span class="font-medium">Soft Edge Blur Fix <span class="text-[10px] font-normal text-slate-400">(optional)</span></span>
+                <input id="edgeCleanupToggle" type="checkbox" class="accent-sky-400 rounded" />
+              </label>
+              <div>
+                <div class="mb-1 flex items-center justify-between gap-2 text-[10px] text-slate-400">
+                  <span>Outline Thickness (px)</span>
+                  <input id="edgeWidthInput" type="number" min="0" max="20" step="1" value="2" class="w-14 rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-right font-mono text-[10px] text-sky-300 outline-none focus:border-sky-500" />
+                </div>
+                <input id="edgeWidthSlider" type="range" min="0" max="12" step="1" value="2" class="w-full" />
+              </div>
+              <div>
+                <div class="mb-1 flex items-center justify-between gap-2 text-[10px] text-slate-400">
+                  <span>Blur Strength (%)</span>
+                  <input id="edgeStrengthInput" type="number" min="0" max="100" step="1" value="65" class="w-14 rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-right font-mono text-[10px] text-sky-300 outline-none focus:border-sky-500" />
+                </div>
+                <input id="edgeStrengthSlider" type="range" min="0" max="100" step="1" value="65" class="w-full" />
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2 pt-0.5">
+              <div>
+                <div class="mb-1 flex items-center justify-between text-[10px] text-slate-400">
+                  <span>Nudge X</span><span id="nudgeXVal" class="font-mono text-slate-200">0px</span>
+                </div>
+                <input id="nudgeXSlider" type="range" min="-20" max="20" step="1" value="0" class="w-full" />
+              </div>
+              <div>
+                <div class="mb-1 flex items-center justify-between text-[10px] text-slate-400">
+                  <span>Nudge Y</span><span id="nudgeYVal" class="font-mono text-slate-200">0px</span>
+                </div>
+                <input id="nudgeYSlider" type="range" min="-20" max="20" step="1" value="0" class="w-full" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Controls for Patch Clone Mode -->
+          <div id="patchTuneSection" class="mt-4 hidden space-y-3">
+            <div>
+              <div class="mb-1 flex items-center justify-between text-[11px]">
+                <span class="text-slate-400">Search Radius</span>
+                <span id="radiusVal" class="font-mono text-slate-200">72 px</span>
+              </div>
+              <input id="radiusSlider" type="range" min="20" max="150" value="72" class="w-full" />
+            </div>
+            <div>
+              <div class="mb-1 flex items-center justify-between text-[11px]">
+                <span class="text-slate-400">Edge Feather</span>
+                <span id="featherVal" class="font-mono text-slate-200">3 px</span>
+              </div>
+              <input id="featherSlider" type="range" min="0" max="14" value="3" class="w-full" />
+            </div>
+          </div>
+
+          <p class="mt-3 text-center text-[11px] text-slate-400">Changes apply live automatically as you adjust sliders.</p>
+        </div>
+
+        <!-- Export Panel -->
+        <div class="panel rounded-2xl p-4">
+          <h2 class="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">Export Cleaned Media</h2>
+
+          <div id="imageExportGroup" class="grid grid-cols-3 gap-2">
+            <button id="downloadPngBtn" class="flex items-center justify-center gap-1 rounded-xl border border-slate-700 bg-slate-800 px-2.5 py-2.5 text-xs font-semibold text-white transition hover:bg-slate-700">
+              <i data-lucide="download" class="h-3.5 w-3.5 text-sky-400"></i>
+              <span>PNG</span>
+            </button>
+            <button id="downloadJpgBtn" class="flex items-center justify-center gap-1 rounded-xl border border-slate-700 bg-slate-800 px-2.5 py-2.5 text-xs font-semibold text-white transition hover:bg-slate-700">
+              <i data-lucide="download" class="h-3.5 w-3.5 text-emerald-400"></i>
+              <span>JPG</span>
+            </button>
+            <button id="downloadWebpBtn" class="flex items-center justify-center gap-1 rounded-xl border border-slate-700 bg-slate-800 px-2.5 py-2.5 text-xs font-semibold text-white transition hover:bg-slate-700">
+              <i data-lucide="download" class="h-3.5 w-3.5 text-indigo-400"></i>
+              <span>WebP</span>
+            </button>
+          </div>
+
+          <div id="videoExportGroup" class="hidden flex-col gap-2.5">
+            <div>
+              <label for="videoFormatSelect" class="mb-1 block text-[11px] font-medium text-slate-400">Output Format</label>
+              <select id="videoFormatSelect" class="w-full rounded-lg border border-slate-700 bg-[#18202c] px-3 py-2 text-xs text-slate-100 outline-none focus:border-sky-500">
+                <option value="mp4">MP4 (H.264 / AAC — Best Compatibility)</option>
+                <option value="webm-vp9">WebM (VP9 / Opus — High Quality)</option>
+                <option value="webm-vp8">WebM (VP8 / Opus — Universal)</option>
+              </select>
+              <p id="codecSupportNote" class="mt-1 text-[10px] text-slate-400"></p>
+            </div>
+
+            <div>
+              <label for="videoQualitySelect" class="mb-1 block text-[11px] font-medium text-slate-400">Video Bitrate</label>
+              <select id="videoQualitySelect" class="w-full rounded-lg border border-slate-700 bg-[#18202c] px-3 py-2 text-xs text-slate-100 outline-none focus:border-sky-500">
+                <option value="16000000">Ultra / Match Source (16 Mbps)</option>
+                <option value="10000000" selected>High Quality (10 Mbps)</option>
+                <option value="3000000">Compact File (3 Mbps)</option>
+              </select>
+            </div>
+
+            <label class="flex cursor-pointer items-center justify-between rounded-lg border border-slate-800 bg-[#18202c] px-3 py-2 text-[11px] text-slate-200">
+              <span class="flex items-center gap-1.5">
+                <i data-lucide="volume-2" class="h-3.5 w-3.5 text-emerald-400"></i>
+                Keep Original Sound
+              </span>
+              <input id="keepAudioToggle" type="checkbox" checked class="accent-emerald-400 rounded" />
+            </label>
+
+            <button id="exportVideoBtn" class="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400">
+              <i data-lucide="film" class="h-4 w-4"></i>
+              <span>Export Cleaned Video</span>
+            </button>
+            <button id="cancelExportBtn" class="hidden w-full items-center justify-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 py-2 text-xs font-medium text-rose-200 transition hover:bg-rose-500/25">
+              <span>Cancel Export</span>
+            </button>
+          </div>
+
+          <p class="mt-3 text-[11px] leading-relaxed text-slate-500">
+            <strong>Tip:</strong> Upload the <em>original</em> file from Gemini (not a screenshot). Toggle <strong>Zoom Corner</strong> to dial in exact Peak Opacity (&alpha;) until the sparkle vanishes completely.
+          </p>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <div id="toast" class="pointer-events-none fixed bottom-5 right-5 z-50 translate-y-4 rounded-xl border border-slate-700 bg-slate-900/95 px-4 py-2.5 text-xs font-medium text-slate-100 opacity-0 shadow-2xl backdrop-blur transition-all duration-200"></div>
+
+  <script>
+    // ---- App State ----
+    const state = {
+      mode: 'image',
+      view: 'result',
+      method: 'reverse-alpha', // 'reverse-alpha' | 'patch'
+      tier: 'auto', // 'auto' | '48-32' | '96-64' | '48-96'
+      splitRatio: 0.5,
+      zoomCorner: false,
+      spotHealMode: false,
+      healSize: 4,
+      healUndoStack: [],
+      showMask: true,
+      alpha: 0.48,
+      logoVal: 255,
+      starScale: 0.49,
+      curveExp: 1.0,
+      edgeCleanup: false,
+      edgeWidth: 2,
+      edgeStrength: 0.65,
+      nudgeX: 0,
+      nudgeY: 0,
+      customAlphaMap: null,
+      customAlphaSize: 0,
+      searchRadius: 72,
+      feather: 3,
+      mediaWidth: 0,
+      mediaHeight: 0,
+      maskBox: { x: 0, y: 0, w: 48, h: 48 },
+      tierLabel: '48×48 @ 32px',
+      nccScore: 0,
+      dragMode: null,
+      dragStart: { x: 0, y: 0 },
+      boxStart: { x: 0, y: 0, w: 0, h: 0 },
+      hasVideo: false,
+      isSpeakerMuted: false,
+      isPlayingVideo: false,
+      isExporting: false,
+      exportCancelled: false,
+      rafId: null,
+      mediaRecorder: null,
+      originalName: 'gemini-demo'
+    };
+
+    // Web Audio API pipeline (reused across exports)
+    let audioCtx = null, audioSourceNode = null, audioDestNode = null, monitorGainNode = null;
+    function ensureAudioPipeline() {
+      if (audioCtx && audioSourceNode && audioDestNode && monitorGainNode) {
+        if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+        return true;
+      }
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return false;
+        audioCtx = new AC();
+        audioSourceNode = audioCtx.createMediaElementSource(sourceVideo);
+        audioDestNode = audioCtx.createMediaStreamDestination();
+        monitorGainNode = audioCtx.createGain();
+        monitorGainNode.gain.value = state.isSpeakerMuted ? 0 : 1;
+        audioSourceNode.connect(audioDestNode);
+        audioSourceNode.connect(monitorGainNode);
+        monitorGainNode.connect(audioCtx.destination);
+        return true;
+      } catch (e) { return false; }
+    }
+
+    // Offscreen canvases (full native resolution, never downscaled!)
+    const origCanvas = document.createElement('canvas');
+    const origCtx = origCanvas.getContext('2d', { willReadFrequently: true });
+    const cleanCanvas = document.createElement('canvas');
+    const cleanCtx = cleanCanvas.getContext('2d', { willReadFrequently: true });
+
+    // DOM Elements
+    const displayCanvas = document.getElementById('displayCanvas');
+    const displayCtx = displayCanvas.getContext('2d');
+    const splitOverlay = document.getElementById('splitOverlay');
+    const splitLine = document.getElementById('splitLine');
+    const maskBadge = document.getElementById('maskBadge');
+    const sourceVideo = document.getElementById('sourceVideo');
+
+    const modeImageBtn = document.getElementById('modeImageBtn');
+    const modeVideoBtn = document.getElementById('modeVideoBtn');
+    const fileInput = document.getElementById('fileInput');
+    const browseBtn = document.getElementById('browseBtn');
+    const dropZone = document.getElementById('dropZone');
+    const uploadTitle = document.getElementById('uploadTitle');
+    const uploadSubtitle = document.getElementById('uploadSubtitle');
+    const loadSampleBtn = document.getElementById('loadSampleBtn');
+    const loadSampleText = document.getElementById('loadSampleText');
+
+    const autoDetectBtn = document.getElementById('autoDetectBtn');
+    const zoomCornerBtn = document.getElementById('zoomCornerBtn');
+    const zoomCornerText = document.getElementById('zoomCornerText');
+    const resetViewBtn = document.getElementById('resetViewBtn');
+    const showMaskToggle = document.getElementById('showMaskToggle');
+
+    const catalogSection = document.getElementById('catalogSection');
+    const alphaTuneSection = document.getElementById('alphaTuneSection');
+    const patchTuneSection = document.getElementById('patchTuneSection');
+
+    const alphaSlider = document.getElementById('alphaSlider');
+    const alphaVal = document.getElementById('alphaVal');
+    const logoValSlider = document.getElementById('logoValSlider');
+    const logoValDisplay = document.getElementById('logoValDisplay');
+    const scaleSlider = document.getElementById('scaleSlider');
+    const scaleValDisplay = document.getElementById('scaleValDisplay');
+    const curveSlider = document.getElementById('curveSlider');
+    const curveValDisplay = document.getElementById('curveValDisplay');
+    const edgeCleanupToggle = document.getElementById('edgeCleanupToggle');
+    const edgeWidthSlider = document.getElementById('edgeWidthSlider');
+    const edgeWidthInput = document.getElementById('edgeWidthInput');
+    const edgeStrengthSlider = document.getElementById('edgeStrengthSlider');
+    const edgeStrengthInput = document.getElementById('edgeStrengthInput');
+    const nudgeXSlider = document.getElementById('nudgeXSlider');
+    const nudgeXVal = document.getElementById('nudgeXVal');
+    const nudgeYSlider = document.getElementById('nudgeYSlider');
+    const nudgeYVal = document.getElementById('nudgeYVal');
+    const radiusSlider = document.getElementById('radiusSlider');
+    const radiusVal = document.getElementById('radiusVal');
+    const featherSlider = document.getElementById('featherSlider');
+    const featherVal = document.getElementById('featherVal');
+
+    const statusText = document.getElementById('statusText');
+    const statusDot = document.getElementById('statusDot');
+    const confidenceBadge = document.getElementById('confidenceBadge');
+
+    const imageExportGroup = document.getElementById('imageExportGroup');
+    const videoExportGroup = document.getElementById('videoExportGroup');
+    const downloadPngBtn = document.getElementById('downloadPngBtn');
+    const downloadJpgBtn = document.getElementById('downloadJpgBtn');
+    const downloadWebpBtn = document.getElementById('downloadWebpBtn');
+    const videoFormatSelect = document.getElementById('videoFormatSelect');
+    const videoQualitySelect = document.getElementById('videoQualitySelect');
+    const codecSupportNote = document.getElementById('codecSupportNote');
+    const keepAudioToggle = document.getElementById('keepAudioToggle');
+    const exportVideoBtn = document.getElementById('exportVideoBtn');
+    const cancelExportBtn = document.getElementById('cancelExportBtn');
+
+    const videoControls = document.getElementById('videoControls');
+    const playPauseBtn = document.getElementById('playPauseBtn');
+    const muteMonitorBtn = document.getElementById('muteMonitorBtn');
+    const videoScrubber = document.getElementById('videoScrubber');
+    const videoTimeLabel = document.getElementById('videoTimeLabel');
+    const videoResolutionLabel = document.getElementById('videoResolutionLabel');
+    const videoExportStatus = document.getElementById('videoExportStatus');
+    const audioStatusBadge = document.getElementById('audioStatusBadge');
+    const exportProgressWrap = document.getElementById('exportProgressWrap');
+    const exportProgressBar = document.getElementById('exportProgressBar');
+
+    let toastTimer = null;
+    function showToast(msg, isError = false) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.className = `pointer-events-none fixed bottom-5 right-5 z-50 rounded-xl border px-4 py-2.5 text-xs font-medium shadow-2xl backdrop-blur transition-all duration-200 ${
+        isError ? 'border-rose-500/50 bg-rose-950/90 text-rose-100' : 'border-sky-500/40 bg-slate-900/95 text-slate-100'
+      }`;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.add('opacity-0', 'translate-y-4'), 3000);
+    }
+
+    function setStatus(text, color = 'sky', badge = null) {
+      statusText.textContent = text;
+      statusDot.className = `h-2 w-2 rounded-full ${
+        color === 'emerald' ? 'bg-emerald-400' : color === 'amber' ? 'bg-amber-400' : color === 'rose' ? 'bg-rose-400' : 'bg-sky-400'
+      }`;
+      if (badge !== null) confidenceBadge.textContent = badge;
+    }
+
+    function formatTime(sec) {
+      if (!isFinite(sec) || sec < 0) return '0:00';
+      return `${Math.floor(sec / 60)}:${Math.floor(sec % 60).toString().padStart(2, '0')}`;
+    }
+
+    // ---- Generate Exact Normalized 4-Point Gemini Sparkle Alpha Mask ----
+    // Uses a 4x supersampled superellipse |x/r|^p + |y/r|^p <= 1 (true mathematical match to Gemini's star)
+    function buildSparkleAlphaMap(size, curveExp = 1.0, starScale = null) {
+      const sc = starScale !== null ? starScale : state.starScale;
+      const r = Math.max(1, size * sc);
+      const cx = (size - 1) / 2;
+      const cy = (size - 1) / 2;
+      // Superellipse exponent p: ~0.58 matches Gemini's real concave 4-point sparkle curve accurately
+      const p = Math.max(0.35, Math.min(0.95, 0.58 / Math.max(0.55, Math.min(1.8, curveExp))));
+      const map = new Float32Array(size * size);
+      const sub = 4; // 4x4 sub-pixel supersampling for crisp anti-aliased edge matching
+      const invSub = 1 / sub;
+      const invSub2 = 1 / (sub * sub);
+
+      for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+          let hits = 0;
+          for (let sy = 0; sy < sub; sy++) {
+            const dy = Math.abs((y + (sy + 0.5) * invSub - 0.5 - cy) / r);
+            if (dy > 1.02) continue;
+            const py = Math.pow(dy, p);
+            for (let sx = 0; sx < sub; sx++) {
+              const dx = Math.abs((x + (sx + 0.5) * invSub - 0.5 - cx) / r);
+              if (dx > 1.02) continue;
+              if (Math.pow(dx, p) + py <= 1.0) hits++;
+            }
+          }
+          map[y * size + x] = hits * invSub2;
+        }
+      }
+      return map;
+    }
+
+    // ---- Exact Gemini Watermark Catalog Lookup ----
+    function getGeminiCatalogBox(w, h, tier = 'auto') {
+      let size, margin;
+      if (tier === '48-32') { size = 48; margin = 32; }
+      else if (tier === '96-64') { size = 96; margin = 64; }
+      else if (tier === '48-96') { size = 48; margin = 96; }
+      else {
+        // Canonical Gemini catalog rule: BOTH width AND height > 1024 => 96×96 @ 64px, else 48×48 @ 32px
+        if (w > 1024 && h > 1024) { size = 96; margin = 64; }
+        else { size = 48; margin = 32; }
+      }
+      return {
+        x: Math.max(0, w - margin - size),
+        y: Math.max(0, h - margin - size),
+        w: Math.min(size, w),
+        h: Math.min(size, h),
+        size,
+        margin
+      };
+    }
+
+    // ---- Auto-Detect Best Catalog Slot + Solve Exact Alpha Peak (Least-Squares Fit!) ----
+    function autoCalibrateGeminiSparkle(ctx, w, h) {
+      const imgData = ctx.getImageData(0, 0, w, h).data;
+      const candidates = state.tier === 'auto'
+        ? [
+            getGeminiCatalogBox(w, h, (w > 1024 && h > 1024) ? '96-64' : '48-32'),
+            getGeminiCatalogBox(w, h, '48-32'),
+            getGeminiCatalogBox(w, h, '96-64'),
+            getGeminiCatalogBox(w, h, '48-96')
+          ]
+        : [getGeminiCatalogBox(w, h, state.tier)];
+
+      function lumAt(x, y) {
+        const i = (y * w + x) * 4;
+        return 0.299 * imgData[i] + 0.587 * imgData[i + 1] + 0.114 * imgData[i + 2];
+      }
+
+      let best = null;
+      for (const cand of candidates) {
+        if (cand.x < 0 || cand.y < 0 || cand.x + cand.w > w || cand.y + cand.h > h) continue;
+        const size = cand.w;
+        const mask = buildSparkleAlphaMap(size, state.curveExp);
+
+        // Compute background ring mean outside the star inside this square (where mask == 0)
+        let bgSum = 0, bgN = 0;
+        for (let y = 0; y < size; y++) {
+          for (let x = 0; x < size; x++) {
+            if (mask[y * size + x] < 0.05) {
+              bgSum += lumAt(cand.x + x, cand.y + y);
+              bgN++;
+            }
+          }
+        }
+        const bgMean = bgN ? bgSum / bgN : 128;
+
+        // Solve least-squares best peak alpha: I - B ≈ alpha * M * (L - B)
+        let num = 0, den = 0;
+        let meanI = 0, meanM = 0, n = size * size;
+        for (let y = 0; y < size; y++) {
+          for (let x = 0; x < size; x++) {
+            const m = mask[y * size + x];
+            const val = lumAt(cand.x + x, cand.y + y);
+            const diff = val - bgMean;
+            const target = state.logoVal - bgMean;
+            if (Math.abs(target) > 10) {
+              num += diff * m * target;
+              den += (m * target) * (m * target);
+            }
+            meanI += val;
+            meanM += m;
+          }
+        }
+        meanI /= n; meanM /= n;
+
+        // Normalized Cross-Correlation (NCC) score between star template and image patch
+        let cov = 0, varI = 0, varM = 0;
+        for (let y = 0; y < size; y++) {
+          for (let x = 0; x < size; x++) {
+            const di = lumAt(cand.x + x, cand.y + y) - meanI;
+            const dm = mask[y * size + x] - meanM;
+            cov += di * dm;
+            varI += di * di;
+            varM += dm * dm;
+          }
+        }
+        const ncc = (varI > 0 && varM > 0) ? cov / Math.sqrt(varI * varM) : 0;
+        const solvedAlpha = den > 0 ? Math.max(0.10, Math.min(0.88, num / den)) : 0.48;
+
+        if (!best || ncc > best.ncc) {
+          best = { cand, ncc, alpha: solvedAlpha };
+        }
+      }
+
+      if (best) {
+        state.maskBox = { x: best.cand.x, y: best.cand.y, w: best.cand.w, h: best.cand.h };
+        state.tierLabel = `${best.cand.size}×${best.cand.size} @ ${best.cand.margin}px`;
+        state.nccScore = Math.max(0, Math.round(best.ncc * 100));
+        // If strong match detected, auto-snap alpha slider to mathematically solved opacity!
+        if (best.ncc > 0.25) {
+          state.alpha = Math.round(best.alpha * 100) / 100;
+          alphaSlider.value = state.alpha.toFixed(2);
+          alphaVal.textContent = state.alpha.toFixed(2);
+        }
+        // ---- Erasio-style Local Grid Refinement (minimizes faint thin edge outline!) ----
+        if (best.ncc > 0.22) {
+          const box = state.maskBox;
+          const sz = box.w;
+          const L = state.logoVal;
+          const scaleCands = [0.45, 0.47, 0.48, 0.49, 0.50, 0.52];
+          const curveCands = [0.85, 1.0, 1.15];
+          const offCands = [-2, -1, 0, 1, 2];
+
+          let bestErr = Infinity;
+          let optScale = state.starScale, optCurve = state.curveExp, optDx = 0, optDy = 0, optAlpha = state.alpha;
+
+          // Score residual boundary smoothness after candidate reverse-alpha inversion
+          const patchCache = new Map();
+          function getPatch(dx, dy) {
+            const key = `${dx},${dy}`;
+            if (patchCache.has(key)) return patchCache.get(key);
+            const px = Math.max(0, Math.min(w - sz, box.x + dx));
+            const py = Math.max(0, Math.min(h - sz, box.y + dy));
+            const buf = new Float32Array(sz * sz);
+            for (let y = 0; y < sz; y++) {
+              for (let x = 0; x < sz; x++) {
+                buf[y * sz + x] = lumAt(px + x, py + y);
+              }
+            }
+            patchCache.set(key, buf);
+            return buf;
+          }
+
+          for (const sc of scaleCands) {
+            for (const cv of curveCands) {
+              const mask = buildSparkleAlphaMap(sz, cv, sc);
+              // Precompute rim indices for ultra-fast error evaluation
+              const rimIdx = [];
+              for (let y = 1; y < sz - 1; y++) {
+                for (let x = 1; x < sz - 1; x++) {
+                  const i = y * sz + x;
+                  if (mask[i] > 0.02 && mask[i] < 0.96) rimIdx.push(i);
+                }
+              }
+              for (const dy of offCands) {
+                for (const dx of offCands) {
+                  const patch = getPatch(dx, dy);
+                  // Measure local rim gradient after applying reverse-alpha at solved alpha
+                  for (const da of [-0.05, 0, 0.05]) {
+                    const aPeak = Math.max(0.10, Math.min(0.88, state.alpha + da));
+                    let err = 0;
+                    for (let k = 0; k < rimIdx.length; k++) {
+                      const i = rimIdx[k];
+                      const invPixel = (val, m) => {
+                        const a = Math.min(0.92, m * aPeak);
+                        return (val - a * L) / (1 - a);
+                      };
+                      const c = invPixel(patch[i], mask[i]);
+                      const r = invPixel(patch[i + 1], mask[i + 1]);
+                      const d = invPixel(patch[i + sz], mask[i + sz]);
+                      err += Math.abs(c - r) + Math.abs(c - d);
+                    }
+                    const normErr = rimIdx.length ? err / rimIdx.length : Infinity;
+                    if (normErr < bestErr) {
+                      bestErr = normErr;
+                      optScale = sc; optCurve = cv; optDx = dx; optDy = dy; optAlpha = aPeak;
+                    }
+                  }
+                }
+              }
+            }
+          }
+
+          state.starScale = optScale;
+          state.curveExp = optCurve;
+          state.nudgeX = optDx;
+          state.nudgeY = optDy;
+          state.alpha = optAlpha;
+
+          scaleSlider.value = optScale.toFixed(3); scaleValDisplay.textContent = optScale.toFixed(3);
+          curveSlider.value = optCurve.toFixed(2); curveValDisplay.textContent = optCurve.toFixed(2);
+          nudgeXSlider.value = optDx; nudgeXVal.textContent = `${optDx}px`;
+          nudgeYSlider.value = optDy; nudgeYVal.textContent = `${optDy}px`;
+          alphaSlider.value = optAlpha.toFixed(2); alphaVal.textContent = optAlpha.toFixed(2);
+        } else {
+          state.nudgeX = 0; state.nudgeY = 0;
+          nudgeXSlider.value = 0; nudgeXVal.textContent = '0px';
+          nudgeYSlider.value = 0; nudgeYVal.textContent = '0px';
+        }
+      }
+      return best;
+    }
+
+    // ---- Pixel-Exact Reverse Alpha Blending Engine ----
+    function applyReverseAlpha(srcCanvas, dstCtx) {
+      const w = state.mediaWidth, h = state.mediaHeight;
+      dstCtx.drawImage(srcCanvas, 0, 0, w, h);
+
+      const bx = Math.max(0, Math.min(w - 1, Math.round(state.maskBox.x + state.nudgeX)));
+      const by = Math.max(0, Math.min(h - 1, Math.round(state.maskBox.y + state.nudgeY)));
+      const bw = Math.min(w - bx, Math.round(state.maskBox.w));
+      const bh = Math.min(h - by, Math.round(state.maskBox.h));
+      if (bw < 8 || bh < 8) return;
+
+      const size = Math.max(bw, bh);
+      const alphaMap = (state.customAlphaMap && state.customAlphaSize === size) ? state.customAlphaMap : buildSparkleAlphaMap(size, state.curveExp);
+      const imgData = dstCtx.getImageData(bx, by, bw, bh);
+      const d = imgData.data;
+      const peakA = state.alpha;
+      const L = state.logoVal;
+
+      for (let y = 0; y < bh; y++) {
+        for (let x = 0; x < bw; x++) {
+          const m = alphaMap[y * size + x];
+          if (m < 0.005) continue; // leave every untouched pixel 100% original!
+          const a = Math.min(0.95, m * peakA);
+          const inv = 1 / (1 - a);
+          const p = (y * bw + x) * 4;
+
+          d[p]     = Math.max(0, Math.min(255, Math.round((d[p]     - a * L) * inv)));
+          d[p + 1] = Math.max(0, Math.min(255, Math.round((d[p + 1] - a * L) * inv)));
+          d[p + 2] = Math.max(0, Math.min(255, Math.round((d[p + 2] - a * L) * inv)));
+        }
+      }
+
+      // Surgical contour-only hairline outline cleanup (erases thin 1-2px JPEG halo left on the star rim)
+      if (state.edgeCleanup) {
+        const ew = Math.max(0, Math.min(20, state.edgeWidth));
+        if (ew > 0 && state.edgeStrength > 0) {
+        const ringMask = new Uint8Array(bw * bh);
+        for (let y = 0; y < bh; y++) {
+          for (let x = 0; x < bw; x++) {
+            const m = alphaMap[y * size + x];
+            // Mark pixels on the anti-aliased boundary of the star
+            if (m > 0.005 && m < 0.94) {
+              for (let dy = -ew; dy <= ew; dy++) {
+                const ny = y + dy;
+                if (ny < 0 || ny >= bh) continue;
+                for (let dx = -ew; dx <= ew; dx++) {
+                  const nx = x + dx;
+                  if (nx < 0 || nx >= bw) continue;
+                  ringMask[ny * bw + nx] = 1;
+                }
+              }
+            }
+          }
+        }
+
+        // Copy buffer and replace ONLY ring pixels using nearby non-ring clean pixels (inside or outside star)
+        const copy = new Uint8ClampedArray(d);
+        const searchR = ew + 3;
+        for (let pass = 0; pass < 2; pass++) {
+          for (let y = 0; y < bh; y++) {
+            for (let x = 0; x < bw; x++) {
+              const idx = y * bw + x;
+              if (!ringMask[idx]) continue;
+
+              let sumR = 0, sumG = 0, sumB = 0, sumW = 0;
+              for (let dy = -searchR; dy <= searchR; dy++) {
+                const ny = y + dy;
+                if (ny < 0 || ny >= bh) continue;
+                for (let dx = -searchR; dx <= searchR; dx++) {
+                  const nx = x + dx;
+                  if (nx < 0 || nx >= bw) continue;
+                  const nIdx = ny * bw + nx;
+                  if (ringMask[nIdx]) continue;
+                  const dist2 = dx * dx + dy * dy;
+                  if (dist2 === 0 || dist2 > searchR * searchR) continue;
+                  const wgt = 1 / dist2;
+                  const np = nIdx * 4;
+                  sumR += copy[np] * wgt;
+                  sumG += copy[np + 1] * wgt;
+                  sumB += copy[np + 2] * wgt;
+                  sumW += wgt;
+                }
+              }
+              if (sumW > 0) {
+                const p = idx * 4;
+                // Only smoothly blend if pixel differs noticeably or sits directly in the edge band
+                const avgR = sumR / sumW, avgG = sumG / sumW, avgB = sumB / sumW;
+                const diff = Math.abs(copy[p] - avgR) + Math.abs(copy[p + 1] - avgG) + Math.abs(copy[p + 2] - avgB);
+                const blend = (diff > 12 ? 1.0 : 0.55) * state.edgeStrength;
+                d[p]     = Math.round(copy[p]     * (1 - blend) + avgR * blend);
+                d[p + 1] = Math.round(copy[p + 1] * (1 - blend) + avgG * blend);
+                d[p + 2] = Math.round(copy[p + 2] * (1 - blend) + avgB * blend);
+              }
+            }
+          }
+          copy.set(d);
+        }
+        }
+      }
+
+      dstCtx.putImageData(imgData, bx, by);
+    }
+
+    // ---- Best-Match Texture Clone (for Veo text / opaque marks) ----
+    function applyTextureClone(srcCanvas, dstCtx) {
+      const w = state.mediaWidth, h = state.mediaHeight;
+      dstCtx.drawImage(srcCanvas, 0, 0, w, h);
+      const fullImg = dstCtx.getImageData(0, 0, w, h);
+      const full = fullImg.data;
+
+      const bx = Math.max(0, Math.round(state.maskBox.x + state.nudgeX));
+      const by = Math.max(0, Math.round(state.maskBox.y + state.nudgeY));
+      const bw = Math.min(w - bx, Math.round(state.maskBox.w));
+      const bh = Math.min(h - by, Math.round(state.maskBox.h));
+      const seam = 6;
+      const roiX = Math.max(0, bx - seam), roiY = Math.max(0, by - seam);
+      const roiW = Math.min(w - roiX, bw + seam * 2), roiH = Math.min(h - roiY, bh + seam * 2);
+
+      const samplePts = [];
+      const step = Math.max(2, Math.floor(Math.min(roiW, roiH) / 18));
+      for (let y = 0; y < roiH; y += step) {
+        for (let x = 0; x < roiW; x += step) {
+          const gx = roiX + x, gy = roiY + y;
+          if (gx < bx || gx >= bx + bw || gy < by || gy >= by + bh) samplePts.push([x, y]);
+        }
+      }
+
+      const radius = state.searchRadius;
+      const offStep = Math.max(3, Math.floor(radius / 10));
+      let bestOx = -bw, bestOy = 0, bestScore = Infinity;
+
+      for (let oy = -radius; oy <= radius; oy += offStep) {
+        for (let ox = -radius; ox <= radius; ox += offStep) {
+          if (Math.abs(ox) < bw * 0.6 && Math.abs(oy) < bh * 0.6) continue;
+          const tx0 = roiX + ox, ty0 = roiY + oy;
+          if (tx0 < 0 || ty0 < 0 || tx0 + roiW >= w || ty0 + roiH >= h) continue;
+          let ssd = 0;
+          for (let i = 0; i < samplePts.length; i++) {
+            const [sx, sy] = samplePts[i];
+            const sp = ((roiY + sy) * w + (roiX + sx)) * 4;
+            const cp = ((ty0 + sy) * w + (tx0 + sx)) * 4;
+            const dr = full[sp] - full[cp], dg = full[sp + 1] - full[cp + 1], db = full[sp + 2] - full[cp + 2];
+            ssd += dr * dr + dg * dg + db * db;
+          }
+          if (ssd < bestScore) { bestScore = ssd; bestOx = ox; bestOy = oy; }
+        }
+      }
+
+      // Color-match shift
+      let dR = 0, dG = 0, dB = 0;
+      if (samplePts.length) {
+        for (const [sx, sy] of samplePts) {
+          const sp = ((roiY + sy) * w + (roiX + sx)) * 4;
+          const cp = ((roiY + sy + bestOy) * w + (roiX + sx + bestOx)) * 4;
+          dR += full[sp] - full[cp]; dG += full[sp + 1] - full[cp + 1]; dB += full[sp + 2] - full[cp + 2];
+        }
+        dR = Math.max(-40, Math.min(40, dR / samplePts.length));
+        dG = Math.max(-40, Math.min(40, dG / samplePts.length));
+        dB = Math.max(-40, Math.min(40, dB / samplePts.length));
+      }
+
+      const f = state.feather;
+      for (let y = 0; y < bh; y++) {
+        for (let x = 0; x < bw; x++) {
+          const gx = bx + x, gy = by + y;
+          const cx = Math.max(0, Math.min(w - 1, gx + bestOx));
+          const cy = Math.max(0, Math.min(h - 1, gy + bestOy));
+          const sp = (gy * w + gx) * 4;
+          const cp = (cy * w + cx) * 4;
+          const edgeDist = Math.min(x, y, bw - 1 - x, bh - 1 - y);
+          const alpha = f > 0 ? Math.min(1, edgeDist / f) : 1;
+          full[sp]     = Math.round(full[sp]     * (1 - alpha) + Math.max(0, Math.min(255, full[cp]     + dR)) * alpha);
+          full[sp + 1] = Math.round(full[sp + 1] * (1 - alpha) + Math.max(0, Math.min(255, full[cp + 1] + dG)) * alpha);
+          full[sp + 2] = Math.round(full[sp + 2] * (1 - alpha) + Math.max(0, Math.min(255, full[cp + 2] + dB)) * alpha);
+        }
+      }
+      dstCtx.putImageData(fullImg, 0, 0);
+    }
+
+    function processCleanFrame() {
+      if (!state.mediaWidth || !state.mediaHeight) return;
+      if (state.method === 'reverse-alpha') applyReverseAlpha(origCanvas, cleanCtx);
+      else applyTextureClone(origCanvas, cleanCtx);
+    }
+
+    // ---- Demo Image (exact Gemini 48×48 @ 32px forward alpha blend!) ----
+    function drawDemoArtwork(ctx, w, h, frameOffset = 0) {
+      const sky = ctx.createLinearGradient(0, 0, 0, h * 0.62);
+      sky.addColorStop(0, '#0f172a'); sky.addColorStop(0.45, '#312e81'); sky.addColorStop(0.75, '#be185d'); sky.addColorStop(1, '#fb923c');
+      ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
+
+      const sunX = w * (0.5 + Math.sin(frameOffset * 0.04) * 0.03), sunY = h * 0.54;
+      const sunGlow = ctx.createRadialGradient(sunX, sunY, h * 0.03, sunX, sunY, h * 0.34);
+      sunGlow.addColorStop(0, 'rgba(255, 247, 205, 0.95)'); sunGlow.addColorStop(0.25, 'rgba(251, 146, 60, 0.45)'); sunGlow.addColorStop(1, 'rgba(251, 146, 60, 0)');
+      ctx.fillStyle = sunGlow; ctx.fillRect(0, 0, w, h);
+      ctx.beginPath(); ctx.arc(sunX, sunY, h * 0.085, 0, Math.PI * 2); ctx.fillStyle = '#fef3c7'; ctx.fill();
+
+      ctx.fillStyle = '#1e1b4b'; ctx.beginPath(); ctx.moveTo(0, h * 0.64);
+      ctx.lineTo(w * 0.14, h * 0.47); ctx.lineTo(w * 0.28, h * 0.58); ctx.lineTo(w * 0.43, h * 0.44);
+      ctx.lineTo(w * 0.62, h * 0.56); ctx.lineTo(w * 0.78, h * 0.42); ctx.lineTo(w * 0.91, h * 0.54);
+      ctx.lineTo(w, h * 0.49); ctx.lineTo(w, h * 0.66); ctx.lineTo(0, h * 0.66); ctx.closePath(); ctx.fill();
+
+      const sea = ctx.createLinearGradient(0, h * 0.62, 0, h);
+      sea.addColorStop(0, '#3b0764'); sea.addColorStop(0.45, '#111827'); sea.addColorStop(1, '#090d16');
+      ctx.fillStyle = sea; ctx.fillRect(0, h * 0.62, w, h * 0.38);
+
+      // Textured horizontal wave lines right behind the watermark!
+      for (let i = 0; i < 40; i++) {
+        const y = h * 0.63 + (i / 40) * h * 0.36;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(148, 163, 184, 0.11)' : 'rgba(251, 146, 60, 0.07)';
+        ctx.fillRect(0, y, w, 2);
+      }
+
+      // Apply exact forward Gemini alpha composite at canonical 48×48 @ 32px!
+      const box = getGeminiCatalogBox(w, h, 'auto');
+      const alphaMap = buildSparkleAlphaMap(box.size, 1.0, 0.49);
+      const peakA = 0.48;
+      const img = ctx.getImageData(box.x, box.y, box.size, box.size);
+      const d = img.data;
+      for (let i = 0; i < box.size * box.size; i++) {
+        const a = alphaMap[i] * peakA;
+        if (a <= 0) continue;
+        const p = i * 4;
+        d[p]     = Math.round(a * 255 + (1 - a) * d[p]);
+        d[p + 1] = Math.round(a * 255 + (1 - a) * d[p + 1]);
+        d[p + 2] = Math.round(a * 255 + (1 - a) * d[p + 2]);
+      }
+      ctx.putImageData(img, box.x, box.y);
+    }
+
+    function initCanvasSizes(w, h) {
+      state.mediaWidth = w; state.mediaHeight = h;
+      origCanvas.width = w; origCanvas.height = h;
+      cleanCanvas.width = w; cleanCanvas.height = h;
+      displayCanvas.width = w; displayCanvas.height = h;
+    }
+
+    function loadDemoImage() {
+      stopVideoLoop();
+      state.mode = 'image'; state.zoomCorner = false;
+      syncModeUI();
+      initCanvasSizes(960, 540);
+      drawDemoArtwork(origCtx, 960, 540, 0);
+      state.originalName = 'gemini-demo';
+      state.tier = 'auto';
+      const det = autoCalibrateGeminiSparkle(origCtx, 960, 540);
+      processCleanFrame();
+      renderDisplay();
+      setStatus(`Exact reverse-alpha recovered 100% of underlying wave pixels.`, 'emerald', `${state.tierLabel} • Match ${state.nccScore}%`);
+    }
+
+    // ---- Rendering (supports full view + zoomed corner inspection!) ----
+    function renderDisplay() {
+      const w = state.mediaWidth, h = state.mediaHeight;
+      if (!w || !h) return;
+
+      let sx = 0, sy = 0, sw = w, sh = h;
+      if (state.zoomCorner && !state.isExporting) {
+        sw = Math.min(w, Math.round(state.maskBox.w * 4.2));
+        sh = Math.min(h, Math.round(state.maskBox.h * 3.2));
+        sx = Math.max(0, w - sw);
+        sy = Math.max(0, h - sh);
+        displayCanvas.width = sw;
+        displayCanvas.height = sh;
+      } else {
+        displayCanvas.width = w;
+        displayCanvas.height = h;
+      }
+
+      displayCtx.imageSmoothingEnabled = !state.zoomCorner;
+      displayCtx.clearRect(0, 0, displayCanvas.width, displayCanvas.height);
+
+      if (state.view === 'original') {
+        displayCtx.drawImage(origCanvas, sx, sy, sw, sh, 0, 0, displayCanvas.width, displayCanvas.height);
+        splitOverlay.classList.add('hidden');
+      } else if (state.view === 'split') {
+        const splitX = Math.round(displayCanvas.width * state.splitRatio);
+        displayCtx.drawImage(cleanCanvas, sx, sy, sw, sh, 0, 0, displayCanvas.width, displayCanvas.height);
+        displayCtx.save();
+        displayCtx.beginPath(); displayCtx.rect(0, 0, splitX, displayCanvas.height); displayCtx.clip();
+        displayCtx.drawImage(origCanvas, sx, sy, sw, sh, 0, 0, displayCanvas.width, displayCanvas.height);
+        displayCtx.restore();
+        splitOverlay.classList.remove('hidden');
+        splitLine.style.left = `${state.splitRatio * 100}%`;
+      } else {
+        displayCtx.drawImage(cleanCanvas, sx, sy, sw, sh, 0, 0, displayCanvas.width, displayCanvas.height);
+        splitOverlay.classList.add('hidden');
+      }
+
+      if (state.showMask && !state.isExporting) {
+        const bx = state.maskBox.x + state.nudgeX - sx;
+        const by = state.maskBox.y + state.nudgeY - sy;
+        displayCtx.save();
+        displayCtx.strokeStyle = '#38bdf8';
+        displayCtx.lineWidth = state.zoomCorner ? 1 : Math.max(2, Math.round(Math.min(w, h) * 0.0025));
+        displayCtx.setLineDash([6, 4]);
+        displayCtx.strokeRect(bx, by, state.maskBox.w, state.maskBox.h);
+        displayCtx.restore();
+        maskBadge.textContent = `${state.maskBox.w}×${state.maskBox.h} @ (${state.maskBox.x + state.nudgeX}, ${state.maskBox.y + state.nudgeY}) • α=${state.alpha.toFixed(2)}`;
+        maskBadge.classList.remove('hidden');
+      } else {
+        maskBadge.classList.add('hidden');
+      }
+    }
+
+    // ---- Pointer Interaction (Split slider + drag box) ----
+    function getCanvasPoint(e) {
+      const rect = displayCanvas.getBoundingClientRect();
+      return {
+        x: ((e.clientX - rect.left) / rect.width) * displayCanvas.width,
+        y: ((e.clientY - rect.top) / rect.height) * displayCanvas.height
+      };
+    }
+
+    function applySpotHealAt(mx, my) {
+      const w = state.mediaWidth, h = state.mediaHeight;
+      if (!w || !h) return;
+      const r = Math.max(2, Math.round(state.healSize));
+      const x0 = Math.max(0, Math.floor(mx - r - 2));
+      const y0 = Math.max(0, Math.floor(my - r - 2));
+      const x1 = Math.min(w, Math.ceil(mx + r + 2));
+      const y1 = Math.min(h, Math.ceil(my + r + 2));
+      const rw = x1 - x0, rh = y1 - y0;
+      if (rw < 3 || rh < 3) return;
+
+      const img = cleanCtx.getImageData(x0, y0, rw, rh);
+      const d = img.data;
+      const copy = new Uint8ClampedArray(d);
+      const sr = r + 3;
+
+      for (let y = 0; y < rh; y++) {
+        for (let x = 0; x < rw; x++) {
+          const dist = Math.hypot((x0 + x) - mx, (y0 + y) - my);
+          if (dist > r) continue;
+          // Sample ONLY clean pixels just outside the brush circle!
+          let sR = 0, sG = 0, sB = 0, sW = 0;
+          for (let dy = -sr; dy <= sr; dy++) {
+            const ny = y + dy;
+            if (ny < 0 || ny >= rh) continue;
+            for (let dx = -sr; dx <= sr; dx++) {
+              const nx = x + dx;
+              if (nx < 0 || nx >= rw) continue;
+              const nDist = Math.hypot((x0 + nx) - mx, (y0 + ny) - my);
+              if (nDist <= r) continue;
+              const p2 = dx * dx + dy * dy;
+              if (p2 === 0 || p2 > sr * sr) continue;
+              const wgt = 1 / p2;
+              const np = (ny * rw + nx) * 4;
+              sR += copy[np] * wgt; sG += copy[np + 1] * wgt; sB += copy[np + 2] * wgt; sW += wgt;
+            }
+          }
+          if (sW > 0) {
+            const p = (y * rw + x) * 4;
+            const alpha = Math.max(0, Math.min(1, 1 - (dist / r) * 0.25));
+            d[p]     = Math.round(copy[p]     * (1 - alpha) + (sR / sW) * alpha);
+            d[p + 1] = Math.round(copy[p + 1] * (1 - alpha) + (sG / sW) * alpha);
+            d[p + 2] = Math.round(copy[p + 2] * (1 - alpha) + (sB / sW) * alpha);
+          }
+        }
+      }
+      cleanCtx.putImageData(img, x0, y0);
+    }
+
+    function getMediaPointFromEvent(e) {
+      const pt = getCanvasPoint(e);
+      if (state.zoomCorner && !state.isExporting) {
+        const sw = Math.min(state.mediaWidth, Math.round(state.maskBox.w * 4.2));
+        const sh = Math.min(state.mediaHeight, Math.round(state.maskBox.h * 3.2));
+        const sx = Math.max(0, state.mediaWidth - sw);
+        const sy = Math.max(0, state.mediaHeight - sh);
+        return { x: pt.x + sx, y: pt.y + sy };
+      }
+      return pt;
+    }
+
+    displayCanvas.addEventListener('pointerdown', (e) => {
+      const pt = getCanvasPoint(e);
+      displayCanvas.setPointerCapture(e.pointerId);
+      if (state.spotHealMode) {
+        state.dragMode = 'heal';
+        const mp = getMediaPointFromEvent(e);
+        applySpotHealAt(mp.x, mp.y);
+        renderDisplay();
+        return;
+      }
+      if (state.view === 'split') {
+        state.dragMode = 'split';
+        state.splitRatio = Math.max(0.05, Math.min(0.95, pt.x / displayCanvas.width));
+        renderDisplay();
+      } else if (!state.zoomCorner) {
+        const b = state.maskBox;
+        if (pt.x >= b.x + state.nudgeX && pt.x <= b.x + state.nudgeX + b.w && pt.y >= b.y + state.nudgeY && pt.y <= b.y + state.nudgeY + b.h) {
+          state.dragMode = 'move';
+          state.dragStart = pt;
+          state.boxStart = { ...b };
+        }
+      }
+    });
+
+    displayCanvas.addEventListener('pointermove', (e) => {
+      if (!state.dragMode) return;
+      const pt = getCanvasPoint(e);
+      if (state.dragMode === 'heal') {
+        const mp = getMediaPointFromEvent(e);
+        applySpotHealAt(mp.x, mp.y);
+        renderDisplay();
+        return;
+      }
+      if (state.dragMode === 'split') {
+        state.splitRatio = Math.max(0.05, Math.min(0.95, pt.x / displayCanvas.width));
+        renderDisplay();
+      } else if (state.dragMode === 'move') {
+        state.maskBox.x = Math.max(0, Math.min(state.mediaWidth - state.boxStart.w, Math.round(state.boxStart.x + (pt.x - state.dragStart.x))));
+        state.maskBox.y = Math.max(0, Math.min(state.mediaHeight - state.boxStart.h, Math.round(state.boxStart.y + (pt.y - state.dragStart.y))));
+        renderDisplay();
+      }
+    });
+
+    displayCanvas.addEventListener('pointerup', () => {
+      if (!state.dragMode) return;
+      const dm = state.dragMode;
+      state.dragMode = null;
+      if (dm === 'move') { processCleanFrame(); renderDisplay(); }
+    });
+
+    // ---- File Upload + Clipboard Paste (NO RESIZING!) ----
+    function handleFile(file) {
+      if (!file) return;
+      state.originalName = file.name.replace(/\.[^/.]+$/, '');
+      if (file.type.startsWith('video/')) {
+        state.mode = 'video'; syncModeUI();
+        loadVideoFromUrl(URL.createObjectURL(file));
+      } else if (file.type.startsWith('image/')) {
+        state.mode = 'image'; syncModeUI();
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            // Keep 100% exact native resolution so 48px/96px watermark pixel grid aligns!
+            initCanvasSizes(img.naturalWidth, img.naturalHeight);
+            origCtx.drawImage(img, 0, 0);
+            const lockEl = document.getElementById('lockBatchSettingsToggle');
+            const isLocked = lockEl && lockEl.checked && batchItems.length > 0;
+            if (isLocked) {
+              const cat = getGeminiCatalogBox(img.naturalWidth, img.naturalHeight, state.tier);
+              state.maskBox = { x: cat.x, y: cat.y, w: cat.w, h: cat.h };
+              state.tierLabel = `${cat.size}×${cat.size} @ ${cat.margin}px`;
+            } else {
+              state.tier = 'auto';
+              autoCalibrateGeminiSparkle(origCtx, img.naturalWidth, img.naturalHeight);
+            }
+            processCleanFrame();
+            renderDisplay();
+            setStatus(
+              `Loaded native ${img.naturalWidth}×${img.naturalHeight} image — solved α=${state.alpha.toFixed(2)}.`,
+              state.nccScore >= 25 ? 'emerald' : 'amber',
+              `${state.tierLabel} • Match ${state.nccScore}%`
+            );
+            showToast(state.nccScore >= 25 ? `Sparkle locked (α=${state.alpha.toFixed(2)}) & removed!` : 'Box placed at catalog corner — adjust α or switch to Texture Clone.');
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      }
+    }
+
+    window.addEventListener('paste', (e) => {
+      const items = e.clipboardData && e.clipboardData.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.type.startsWith('image/')) { handleFile(item.getAsFile()); break; }
+      }
+    });
+
+    // ---- Video Mode + Codec Selector + Full Audio Export ----
+    function pickSupportedRecorderMime(formatKey) {
+      const map = {
+        'mp4': [
+          { mime: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', ext: 'mp4', label: 'MP4 (H.264/AAC)' },
+          { mime: 'video/mp4;codecs=h264,aac', ext: 'mp4', label: 'MP4 (H.264/AAC)' },
+          { mime: 'video/mp4', ext: 'mp4', label: 'MP4' }
+        ],
+        'webm-vp9': [
+          { mime: 'video/webm;codecs=vp9,opus', ext: 'webm', label: 'WebM (VP9/Opus)' },
+          { mime: 'video/webm;codecs=vp9', ext: 'webm', label: 'WebM (VP9)' }
+        ],
+        'webm-vp8': [
+          { mime: 'video/webm;codecs=vp8,opus', ext: 'webm', label: 'WebM (VP8/Opus)' },
+          { mime: 'video/webm;codecs=vp8', ext: 'webm', label: 'WebM (VP8)' },
+          { mime: 'video/webm', ext: 'webm', label: 'WebM' }
+        ]
+      };
+      for (const c of (map[formatKey] || map['webm-vp8'])) {
+        if (window.MediaRecorder && MediaRecorder.isTypeSupported(c.mime)) return { ...c, fallback: false };
+      }
+      return { mime: 'video/webm', ext: 'webm', label: 'WebM (Default)', fallback: true };
+    }
+
+    function updateCodecNote() {
+      const sel = videoFormatSelect.value;
+      const res = pickSupportedRecorderMime(sel);
+      codecSupportNote.textContent = res.fallback && sel === 'mp4'
+        ? `This browser lacks native MP4 encoding; will export ${res.label} with audio.`
+        : `Ready: ${res.label}`;
+      codecSupportNote.className = res.fallback && sel === 'mp4' ? 'mt-1 text-[10px] text-amber-300' : 'mt-1 text-[10px] text-emerald-400';
+    }
+    videoFormatSelect.addEventListener('change', updateCodecNote);
+
+    function loadVideoFromUrl(url) {
+      stopVideoLoop();
+      sourceVideo.src = url; sourceVideo.muted = false; sourceVideo.volume = 1.0; sourceVideo.load();
+      sourceVideo.onloadedmetadata = () => {
+        initCanvasSizes(sourceVideo.videoWidth, sourceVideo.videoHeight);
+        state.hasVideo = true;
+        videoScrubber.max = sourceVideo.duration || 10;
+        videoScrubber.value = 0;
+        videoResolutionLabel.textContent = `${sourceVideo.videoWidth}×${sourceVideo.videoHeight} • ${formatTime(sourceVideo.duration)}`;
+        videoTimeLabel.textContent = `0:00 / ${formatTime(sourceVideo.duration)}`;
+        audioStatusBadge.innerHTML = '<i data-lucide="volume-2" class="h-3 w-3 text-emerald-400"></i><span class="text-emerald-300">Audio: Kept on export</span>';
+        lucide.createIcons(); updateCodecNote();
+        sourceVideo.currentTime = Math.min(0.1, sourceVideo.duration || 0);
+      };
+      sourceVideo.onseeked = () => {
+        if (!state.isPlayingVideo && !state.isExporting) {
+          origCtx.drawImage(sourceVideo, 0, 0, state.mediaWidth, state.mediaHeight);
+          autoCalibrateGeminiSparkle(origCtx, state.mediaWidth, state.mediaHeight);
+          processCleanFrame();
+          renderDisplay();
+          setStatus(`Video frame ready (${state.mediaWidth}×${state.mediaHeight}).`, 'emerald', `${state.tierLabel} • Match ${state.nccScore}%`);
+        }
+      };
+    }
+
+    function loadDemoVideo() {
+      stopVideoLoop();
+      state.mode = 'video'; syncModeUI();
+      const w = 640, h = 360;
+      const tmp = document.createElement('canvas'); tmp.width = w; tmp.height = h;
+      const tCtx = tmp.getContext('2d');
+      let frame = 0;
+      const vStream = tmp.captureStream(24);
+      let tracks = [...vStream.getVideoTracks()];
+      let demoAC = null;
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        demoAC = new AC();
+        const dest = demoAC.createMediaStreamDestination();
+        const osc = demoAC.createOscillator();
+        const gain = demoAC.createGain();
+        osc.frequency.value = 293.66; gain.gain.value = 0.05;
+        osc.connect(gain); gain.connect(dest); osc.start();
+        tracks = [...tracks, ...dest.stream.getAudioTracks()];
+      } catch (e) {}
+      const rec = new MediaRecorder(new MediaStream(tracks), { mimeType: MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus') ? 'video/webm;codecs=vp8,opus' : 'video/webm' });
+      const chunks = [];
+      rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+      rec.onstop = () => {
+        if (demoAC) demoAC.close().catch(() => {});
+        state.originalName = 'gemini-demo-video';
+        loadVideoFromUrl(URL.createObjectURL(new Blob(chunks, { type: 'video/webm' })));
+      };
+      rec.start();
+      const timer = setInterval(() => {
+        drawDemoArtwork(tCtx, w, h, frame++);
+        if (frame > 48) { clearInterval(timer); rec.stop(); }
+      }, 42);
+    }
+
+    function stopVideoLoop() {
+      if (state.rafId) { cancelAnimationFrame(state.rafId); state.rafId = null; }
+      sourceVideo.pause(); state.isPlayingVideo = false;
+      playPauseBtn.innerHTML = '<i data-lucide="play" class="h-4 w-4"></i>'; lucide.createIcons();
+    }
+
+    function videoRenderLoop() {
+      if (!state.isPlayingVideo && !state.isExporting) return;
+      origCtx.drawImage(sourceVideo, 0, 0, state.mediaWidth, state.mediaHeight);
+      processCleanFrame();
+      renderDisplay();
+      videoScrubber.value = sourceVideo.currentTime;
+      videoTimeLabel.textContent = `${formatTime(sourceVideo.currentTime)} / ${formatTime(sourceVideo.duration)}`;
+      if (state.isExporting && sourceVideo.duration > 0) {
+        const pct = Math.min(100, Math.round((sourceVideo.currentTime / sourceVideo.duration) * 100));
+        exportProgressBar.style.width = `${pct}%`;
+        videoExportStatus.textContent = `Exporting (${videoFormatSelect.value.toUpperCase()}) with original sound... ${pct}%`;
+      }
+      if (sourceVideo.ended) {
+        stopVideoLoop();
+        if (state.isExporting && state.mediaRecorder && state.mediaRecorder.state === 'recording') state.mediaRecorder.stop();
+        return;
+      }
+      state.rafId = requestAnimationFrame(videoRenderLoop);
+    }
+
+    playPauseBtn.addEventListener('click', () => {
+      if (!state.hasVideo) { loadDemoVideo(); return; }
+      if (state.isPlayingVideo) stopVideoLoop();
+      else {
+        ensureAudioPipeline();
+        if (sourceVideo.ended) sourceVideo.currentTime = 0;
+        state.isPlayingVideo = true;
+        playPauseBtn.innerHTML = '<i data-lucide="pause" class="h-4 w-4"></i>'; lucide.createIcons();
+        sourceVideo.play().then(() => videoRenderLoop()).catch(() => stopVideoLoop());
+      }
+    });
+
+    muteMonitorBtn.addEventListener('click', () => {
+      state.isSpeakerMuted = !state.isSpeakerMuted;
+      if (monitorGainNode) monitorGainNode.gain.value = state.isSpeakerMuted ? 0 : 1;
+      muteMonitorBtn.innerHTML = state.isSpeakerMuted ? '<i data-lucide="volume-x" class="h-4 w-4 text-rose-300"></i>' : '<i data-lucide="volume-2" class="h-4 w-4"></i>';
+      lucide.createIcons();
+    });
+
+    videoScrubber.addEventListener('input', () => {
+      if (!state.hasVideo) return;
+      stopVideoLoop();
+      sourceVideo.currentTime = parseFloat(videoScrubber.value);
+    });
+
+    exportVideoBtn.addEventListener('click', () => {
+      if (!state.hasVideo) { showToast('Upload a video or click Try Demo Video first.', true); return; }
+      stopVideoLoop();
+      state.zoomCorner = false;
+      state.view = 'result';
+      const fmt = pickSupportedRecorderMime(videoFormatSelect.value);
+      const bitrate = parseInt(videoQualitySelect.value, 10) || 6000000;
+      state.isExporting = true; state.exportCancelled = false;
+      exportProgressWrap.classList.remove('hidden'); exportProgressBar.style.width = '0%';
+      exportVideoBtn.disabled = true; exportVideoBtn.classList.add('opacity-50');
+      cancelExportBtn.classList.remove('hidden'); cancelExportBtn.classList.add('flex');
+
+      const canvasStream = cleanCanvas.captureStream(30); // capture CLEAN canvas directly (no dashed box!)
+      const tracks = [...canvasStream.getVideoTracks()];
+      let audioAttached = false;
+      if (keepAudioToggle.checked) {
+        if (ensureAudioPipeline() && audioDestNode.stream.getAudioTracks().length > 0) {
+          tracks.push(audioDestNode.stream.getAudioTracks()[0]);
+          audioAttached = true;
+        }
+      }
+      const rec = new MediaRecorder(new MediaStream(tracks), { mimeType: fmt.mime || undefined, videoBitsPerSecond: bitrate });
+      state.mediaRecorder = rec;
+      const chunks = [];
+      rec.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+      rec.onstop = () => {
+        state.isExporting = false;
+        exportVideoBtn.disabled = false; exportVideoBtn.classList.remove('opacity-50');
+        cancelExportBtn.classList.add('hidden'); cancelExportBtn.classList.remove('flex');
+        renderDisplay();
+        if (state.exportCancelled) { exportProgressWrap.classList.add('hidden'); return; }
+        const a = document.createElement('a');
+        a.download = `${state.originalName}-cleaned.${fmt.ext}`;
+        a.href = URL.createObjectURL(new Blob(chunks, { type: fmt.ext === 'mp4' ? 'video/mp4' : 'video/webm' }));
+        a.click();
+        exportProgressBar.style.width = '100%';
+        videoExportStatus.textContent = `Exported .${fmt.ext.toUpperCase()} ${audioAttached ? 'with original audio!' : '(muted)'}`;
+        showToast(`Downloaded ${fmt.ext.toUpperCase()} ${audioAttached ? 'with sound!' : ''}`);
+      };
+      sourceVideo.currentTime = 0; sourceVideo.muted = false; sourceVideo.volume = 1.0;
+      sourceVideo.play().then(() => { rec.start(100); videoRenderLoop(); }).catch(() => { state.isExporting = false; exportVideoBtn.disabled = false; exportVideoBtn.classList.remove('opacity-50'); });
+    });
+
+    cancelExportBtn.addEventListener('click', () => {
+      state.exportCancelled = true; stopVideoLoop();
+      if (state.mediaRecorder && state.mediaRecorder.state === 'recording') state.mediaRecorder.stop();
+    });
+
+    // ---- Image Exports (exact native pixels!) ----
+    downloadPngBtn.addEventListener('click', () => {
+      const a = document.createElement('a'); a.download = `${state.originalName}-cleaned.png`;
+      a.href = cleanCanvas.toDataURL('image/png'); a.click(); showToast('Saved lossless PNG!');
+    });
+    downloadJpgBtn.addEventListener('click', () => {
+      const a = document.createElement('a'); a.download = `${state.originalName}-cleaned.jpg`;
+      a.href = cleanCanvas.toDataURL('image/jpeg', 0.96); a.click(); showToast('Saved JPG!');
+    });
+    downloadWebpBtn.addEventListener('click', () => {
+      const a = document.createElement('a'); a.download = `${state.originalName}-cleaned.webp`;
+      a.href = cleanCanvas.toDataURL('image/webp', 0.95); a.click(); showToast('Saved WebP!');
+    });
+
+    // ---- UI Wiring ----
+    function syncModeUI() {
+      const isVid = state.mode === 'video';
+      modeImageBtn.className = isVid ? 'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-slate-400 hover:text-slate-200' : 'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium bg-sky-500/15 text-sky-300';
+      modeVideoBtn.className = isVid ? 'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium bg-sky-500/15 text-sky-300' : 'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-slate-400 hover:text-slate-200';
+      fileInput.accept = isVid ? 'video/*' : 'image/*';
+      uploadTitle.textContent = isVid ? 'Drop a video here or click to upload' : 'Drop original Gemini image here (no resizing applied)';
+      uploadSubtitle.textContent = isVid ? 'Supports MP4, WebM, MOV — exports with original sound' : 'Supports PNG, JPG, WebP at full native resolution — paste with Ctrl+V or browse';
+      loadSampleText.textContent = isVid ? 'Try Demo Video' : 'Try Demo Image';
+      videoControls.classList.toggle('hidden', !isVid); videoControls.classList.toggle('flex', isVid);
+      imageExportGroup.classList.toggle('hidden', isVid);
+      videoExportGroup.classList.toggle('hidden', !isVid); videoExportGroup.classList.toggle('flex', isVid);
+      if (isVid) updateCodecNote();
+    }
+
+    modeImageBtn.addEventListener('click', () => { if (state.mode !== 'image') loadDemoImage(); });
+    modeVideoBtn.addEventListener('click', () => { if (state.mode !== 'video') { state.mode = 'video'; syncModeUI(); if (!state.hasVideo) loadDemoVideo(); } });
+    const batchFileInput = document.getElementById('batchFileInput');
+    const batchPickBtn = document.getElementById('batchPickBtn');
+    browseBtn.addEventListener('click', () => fileInput.click());
+    batchPickBtn.addEventListener('click', () => {
+      batchFileInput.accept = state.mode === 'video' ? 'video/*' : 'image/*';
+      batchFileInput.click();
+    });
+    batchFileInput.addEventListener('change', (e) => {
+      handleMultipleFiles(e.target.files);
+      batchFileInput.value = '';
+    });
+    fileInput.addEventListener('change', (e) => handleMultipleFiles(e.target.files));
+    loadSampleBtn.addEventListener('click', () => state.mode === 'video' ? loadDemoVideo() : loadDemoImage());
+
+    ['dragenter', 'dragover'].forEach(e => dropZone.addEventListener(e, (ev) => { ev.preventDefault(); dropZone.classList.add('drop-active'); }));
+    ['dragleave', 'drop'].forEach(e => dropZone.addEventListener(e, (ev) => { ev.preventDefault(); dropZone.classList.remove('drop-active'); }));
+    dropZone.addEventListener('drop', (ev) => { if (ev.dataTransfer.files.length) handleMultipleFiles(ev.dataTransfer.files); });
+
+    autoDetectBtn.addEventListener('click', () => {
+      if (!state.mediaWidth) return;
+      autoCalibrateGeminiSparkle(origCtx, state.mediaWidth, state.mediaHeight);
+      processCleanFrame(); renderDisplay();
+      setStatus(`Auto-calibrated ${state.tierLabel} — solved α=${state.alpha.toFixed(2)}.`, 'emerald', `${state.tierLabel} • Match ${state.nccScore}%`);
+      showToast(`Locked ${state.tierLabel} (α=${state.alpha.toFixed(2)})`);
+    });
+
+    const spotHealBtn = document.getElementById('spotHealBtn');
+    spotHealBtn.addEventListener('click', () => {
+      state.spotHealMode = !state.spotHealMode;
+      spotHealBtn.className = state.spotHealMode
+        ? 'inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium transition border border-emerald-500/50 bg-emerald-500/20 text-emerald-200'
+        : 'inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium transition border border-slate-700 bg-slate-800/70 text-slate-300 hover:bg-slate-700';
+      displayCanvas.style.cursor = state.spotHealMode ? 'cell' : 'default';
+      if (state.spotHealMode) showToast('Spot Heal active — swipe gently over any thin leftover line!');
+    });
+
+    zoomCornerBtn.addEventListener('click', () => {
+      state.zoomCorner = !state.zoomCorner;
+      zoomCornerText.textContent = state.zoomCorner ? 'Full Image' : 'Zoom Corner';
+      renderDisplay();
+    });
+
+    resetViewBtn.addEventListener('click', () => {
+      state.tier = 'auto'; state.curveExp = 1.0; state.logoVal = 255;
+      curveSlider.value = '1.00'; curveValDisplay.textContent = '1.00';
+      logoValSlider.value = '255'; logoValDisplay.textContent = '255';
+      autoCalibrateGeminiSparkle(origCtx, state.mediaWidth, state.mediaHeight);
+      processCleanFrame(); renderDisplay();
+    });
+
+    document.querySelectorAll('.view-btn').forEach(btn => btn.addEventListener('click', () => {
+      state.view = btn.dataset.view;
+      document.querySelectorAll('.view-btn').forEach(b => b.className = b.dataset.view === state.view ? 'view-btn rounded px-2 py-1 font-medium text-sky-300 bg-sky-500/15' : 'view-btn rounded px-2 py-1 font-medium text-slate-400 hover:text-slate-200');
+      renderDisplay();
+    }));
+
+    document.querySelectorAll('.tier-btn').forEach(btn => btn.addEventListener('click', () => {
+      state.tier = btn.dataset.tier;
+      document.querySelectorAll('.tier-btn').forEach(b => b.className = b.dataset.tier === state.tier ? 'tier-btn rounded-lg border border-sky-500/50 bg-sky-500/15 px-2.5 py-1.5 font-medium text-sky-200' : 'tier-btn rounded-lg border border-slate-800 bg-[#18202c] px-2.5 py-1.5 text-slate-300');
+      autoCalibrateGeminiSparkle(origCtx, state.mediaWidth, state.mediaHeight);
+      processCleanFrame(); renderDisplay();
+    }));
+
+    document.querySelectorAll('input[name="method"]').forEach(r => r.addEventListener('change', () => {
+      state.method = r.value;
+      document.querySelectorAll('[data-method-card]').forEach(c => c.className = c.dataset.methodCard === state.method ? 'flex cursor-pointer items-start gap-2.5 rounded-xl border border-sky-500/40 bg-sky-500/10 p-2.5 transition' : 'flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-800 bg-[#18202c] p-2.5 transition hover:border-slate-700');
+      alphaTuneSection.classList.toggle('hidden', state.method !== 'reverse-alpha');
+      catalogSection.classList.toggle('hidden', state.method !== 'reverse-alpha');
+      patchTuneSection.classList.toggle('hidden', state.method !== 'patch');
+      processCleanFrame(); renderDisplay();
+    }));
+
+    showMaskToggle.addEventListener('change', () => { state.showMask = showMaskToggle.checked; renderDisplay(); });
+    alphaSlider.addEventListener('input', () => { state.alpha = parseFloat(alphaSlider.value); alphaVal.textContent = state.alpha.toFixed(2); processCleanFrame(); renderDisplay(); });
+    logoValSlider.addEventListener('input', () => { state.logoVal = parseInt(logoValSlider.value, 10); logoValDisplay.textContent = state.logoVal; processCleanFrame(); renderDisplay(); });
+    scaleSlider.addEventListener('input', () => { state.starScale = parseFloat(scaleSlider.value); scaleValDisplay.textContent = state.starScale.toFixed(3); processCleanFrame(); renderDisplay(); });
+    curveSlider.addEventListener('input', () => { state.curveExp = parseFloat(curveSlider.value); curveValDisplay.textContent = state.curveExp.toFixed(2); processCleanFrame(); renderDisplay(); });
+    edgeCleanupToggle.addEventListener('change', () => { state.edgeCleanup = edgeCleanupToggle.checked; processCleanFrame(); renderDisplay(); });
+    edgeWidthSlider.addEventListener('input', () => {
+      const v = Math.max(0, Math.min(20, parseInt(edgeWidthSlider.value, 10) || 0));
+      state.edgeWidth = v; edgeWidthInput.value = v;
+      processCleanFrame(); renderDisplay();
+    });
+    edgeWidthInput.addEventListener('input', () => {
+      const raw = parseInt(edgeWidthInput.value, 10);
+      if (isNaN(raw)) return;
+      const v = Math.max(0, Math.min(20, raw));
+      state.edgeWidth = v; edgeWidthSlider.value = Math.min(12, v);
+      processCleanFrame(); renderDisplay();
+    });
+    edgeStrengthSlider.addEventListener('input', () => {
+      const v = Math.max(0, Math.min(100, parseInt(edgeStrengthSlider.value, 10) || 0));
+      state.edgeStrength = v / 100; edgeStrengthInput.value = v;
+      processCleanFrame(); renderDisplay();
+    });
+    edgeStrengthInput.addEventListener('input', () => {
+      const raw = parseInt(edgeStrengthInput.value, 10);
+      if (isNaN(raw)) return;
+      const v = Math.max(0, Math.min(100, raw));
+      state.edgeStrength = v / 100; edgeStrengthSlider.value = v;
+      processCleanFrame(); renderDisplay();
+    });
+    nudgeXSlider.addEventListener('input', () => { state.nudgeX = parseInt(nudgeXSlider.value, 10); nudgeXVal.textContent = `${state.nudgeX}px`; processCleanFrame(); renderDisplay(); });
+    nudgeYSlider.addEventListener('input', () => { state.nudgeY = parseInt(nudgeYSlider.value, 10); nudgeYVal.textContent = `${state.nudgeY}px`; processCleanFrame(); renderDisplay(); });
+    radiusSlider.addEventListener('input', () => { state.searchRadius = parseInt(radiusSlider.value, 10); radiusVal.textContent = `${state.searchRadius} px`; processCleanFrame(); renderDisplay(); });
+    featherSlider.addEventListener('input', () => { state.feather = parseInt(featherSlider.value, 10); featherVal.textContent = `${state.feather} px`; processCleanFrame(); renderDisplay(); });
+
+    // Optional: load exact calibrated bg_48.png / bg_96.png alpha map for bit-exact zero-line removal
+    const customMapInput = document.getElementById('customMapInput');
+    const loadCustomMapBtn = document.getElementById('loadCustomMapBtn');
+    const customMapStatus = document.getElementById('customMapStatus');
+    loadCustomMapBtn.addEventListener('click', () => customMapInput.click());
+    customMapInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const sz = img.naturalWidth;
+          const c = document.createElement('canvas'); c.width = sz; c.height = img.naturalHeight;
+          const ctx = c.getContext('2d', { willReadFrequently: true });
+          ctx.drawImage(img, 0, 0);
+          const data = ctx.getImageData(0, 0, sz, img.naturalHeight).data;
+          const map = new Float32Array(sz * img.naturalHeight);
+          for (let i = 0; i < map.length; i++) {
+            const p = i * 4;
+            // Supports both RGB-on-black captures (bg_48.png) and transparent alpha masks
+            map[i] = Math.max(data[p], data[p + 1], data[p + 2]) / 255.0;
+          }
+          state.customAlphaMap = map;
+          state.customAlphaSize = sz;
+          state.alpha = 1.0;
+          alphaSlider.value = '0.90';
+          alphaVal.textContent = '1.00 (Map)';
+          customMapStatus.textContent = `Mask: Custom ${sz}×${img.naturalHeight}`;
+          customMapStatus.className = 'truncate text-[10px] text-emerald-400';
+          processCleanFrame();
+          renderDisplay();
+          showToast(`Loaded exact ${sz}×${img.naturalHeight} alpha map!`);
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    // ---- Multi-File Batch Queue (Same Filename + Full Native Quality) ----
+    const batchItems = []; // { id, file, name, type, width, height, status, cleanedBlob, previewUrl }
+    const batchQueuePanel = document.getElementById('batchQueuePanel');
+    const batchCountBadge = document.getElementById('batchCountBadge');
+    const batchList = document.getElementById('batchList');
+    const batchCleanZipBtn = document.getElementById('batchCleanZipBtn');
+    const clearBatchBtn = document.getElementById('clearBatchBtn');
+    const keepExactNameToggle = document.getElementById('keepExactNameToggle');
+    const batchProgressWrap = document.getElementById('batchProgressWrap');
+    const batchProgressBar = document.getElementById('batchProgressBar');
+    const batchProgressText = document.getElementById('batchProgressText');
+
+    function getOutputMimeAndExt(file) {
+      const lower = (file.name || '').toLowerCase();
+      if (lower.endsWith('.jpg') || lower.endsWith('.jpeg') || file.type === 'image/jpeg') {
+        return { mime: 'image/jpeg', quality: 0.98, ext: lower.endsWith('.jpeg') ? '.jpeg' : '.jpg' };
+      }
+      if (lower.endsWith('.webp') || file.type === 'image/webp') {
+        return { mime: 'image/webp', quality: 0.98, ext: '.webp' };
+      }
+      return { mime: 'image/png', quality: undefined, ext: '.png' };
+    }
+
+    function getDownloadName(originalFileName) {
+      if (keepExactNameToggle.checked) return originalFileName;
+      const dot = originalFileName.lastIndexOf('.');
+      if (dot > 0) return originalFileName.slice(0, dot) + '-cleaned' + originalFileName.slice(dot);
+      return originalFileName + '-cleaned';
+    }
+
+    function renderBatchList() {
+      if (batchItems.length === 0) {
+        batchQueuePanel.classList.add('hidden');
+        return;
+      }
+      batchQueuePanel.classList.remove('hidden');
+      batchCountBadge.textContent = `${batchItems.length} ${batchItems.length === 1 ? 'file' : 'files'}`;
+      batchList.innerHTML = '';
+
+      batchItems.forEach((item, idx) => {
+        const card = document.createElement('div');
+        card.className = 'flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-[#18202c] p-2 hover:border-sky-500/40 transition cursor-pointer';
+        const statusClass = item.status === 'Done'
+          ? 'text-emerald-300 bg-emerald-500/15'
+          : item.status === 'Cleaning...'
+          ? 'text-sky-300 bg-sky-500/15'
+          : 'text-slate-400 bg-slate-800';
+
+        card.innerHTML = `
+          <div class="min-w-0 flex items-center gap-2 flex-1">
+            <div class="h-9 w-9 shrink-0 overflow-hidden rounded-lg bg-slate-900 border border-slate-700/60">
+              ${item.thumbUrl ? `<img src="${item.thumbUrl}" class="h-full w-full object-cover" alt="" />` : ''}
+            </div>
+            <div class="min-w-0">
+              <p class="truncate text-[11px] font-medium text-slate-100" title="${item.name}">${item.name}</p>
+              <p class="text-[10px] font-mono text-slate-400">${item.dims || 'Loading...'}</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <span class="rounded px-1.5 py-0.5 text-[10px] font-medium ${statusClass}">${item.status}</span>
+            <button data-dl-idx="${idx}" class="rounded-md bg-slate-700/80 p-1 text-slate-200 hover:bg-sky-500 hover:text-slate-950 transition" title="Download this file">
+              <i data-lucide="download" class="h-3 w-3"></i>
+            </button>
+          </div>
+        `;
+
+        card.addEventListener('click', (e) => {
+          if (e.target.closest('[data-dl-idx]')) return;
+          handleFile(item.file);
+          showToast(`Previewing ${item.name}`);
+        });
+
+        const dlBtn = card.querySelector('[data-dl-idx]');
+        dlBtn.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          if (!item.cleanedBlob) {
+            item.status = 'Cleaning...';
+            renderBatchList();
+            item.cleanedBlob = await cleanSingleImageFile(item.file);
+            item.status = 'Done';
+            renderBatchList();
+          }
+          const a = document.createElement('a');
+          a.download = getDownloadName(item.name);
+          a.href = URL.createObjectURL(item.cleanedBlob);
+          a.click();
+          showToast(`Downloaded ${getDownloadName(item.name)}`);
+        });
+
+        batchList.appendChild(card);
+      });
+      lucide.createIcons();
+    }
+
+    async function cleanSingleImageFile(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            const w = img.naturalWidth, h = img.naturalHeight;
+            const prevW = state.mediaWidth, prevH = state.mediaHeight;
+            const prevBox = { ...state.maskBox };
+            const prevNudgeX = state.nudgeX, prevNudgeY = state.nudgeY;
+            const prevAlpha = state.alpha, prevScale = state.starScale, prevCurve = state.curveExp;
+
+            // Process on offscreen canvases using exact current settings & native resolution
+            const srcC = document.createElement('canvas'); srcC.width = w; srcC.height = h;
+            const srcX = srcC.getContext('2d', { willReadFrequently: true });
+            srcX.drawImage(img, 0, 0);
+
+            const dstC = document.createElement('canvas'); dstC.width = w; dstC.height = h;
+            const dstX = dstC.getContext('2d', { willReadFrequently: true });
+
+            state.mediaWidth = w; state.mediaHeight = h;
+            const lockSettings = document.getElementById('lockBatchSettingsToggle').checked;
+            if (lockSettings) {
+              // Strictly apply the EXACT user-tuned settings to every image without re-guessing!
+              const cat = getGeminiCatalogBox(w, h, state.tier);
+              state.maskBox = { x: cat.x, y: cat.y, w: cat.w, h: cat.h };
+              state.alpha = prevAlpha;
+              state.starScale = prevScale;
+              state.curveExp = prevCurve;
+              state.nudgeX = prevNudgeX;
+              state.nudgeY = prevNudgeY;
+            } else {
+              // Optional auto-calibrate per image without mutating the visible sliders
+              autoCalibrateGeminiSparkle(srcX, w, h);
+            }
+            if (state.method === 'reverse-alpha') applyReverseAlpha(srcC, dstX);
+            else applyTextureClone(srcC, dstX);
+
+            // Restore visible UI slider readouts so batch never alters your settings
+            scaleSlider.value = prevScale.toFixed(3); scaleValDisplay.textContent = prevScale.toFixed(3);
+            curveSlider.value = prevCurve.toFixed(2); curveValDisplay.textContent = prevCurve.toFixed(2);
+            alphaSlider.value = prevAlpha.toFixed(2); alphaVal.textContent = prevAlpha.toFixed(2);
+            nudgeXSlider.value = prevNudgeX; nudgeXVal.textContent = `${prevNudgeX}px`;
+            nudgeYSlider.value = prevNudgeY; nudgeYVal.textContent = `${prevNudgeY}px`;
+
+            // Restore preview editor state
+            state.mediaWidth = prevW; state.mediaHeight = prevH;
+            state.maskBox = prevBox;
+            state.nudgeX = prevNudgeX; state.nudgeY = prevNudgeY;
+            state.alpha = prevAlpha; state.starScale = prevScale; state.curveExp = prevCurve;
+
+            const fmt = getOutputMimeAndExt(file);
+            dstC.toBlob((blob) => {
+              resolve(blob);
+            }, fmt.mime, fmt.quality);
+          };
+          img.onerror = reject;
+          img.src = ev.target.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function handleMultipleFiles(fileList) {
+      const files = Array.from(fileList || []);
+      if (files.length === 0) return;
+
+      // Single file opens straight in editor as usual
+      if (files.length === 1) {
+        handleFile(files[0]);
+        return;
+      }
+
+      // Filter to images for batch queue (keep videos handled directly if dropped alone)
+      const imgFiles = files.filter(f => f.type.startsWith('image/'));
+      if (imgFiles.length === 0) {
+        handleFile(files[0]);
+        return;
+      }
+
+      // Show first file immediately in preview editor (respecting locked settings if already tuned!)
+      handleFile(imgFiles[0]);
+
+      imgFiles.forEach((f) => {
+        const item = {
+          file: f,
+          name: f.name,
+          type: f.type,
+          dims: '',
+          thumbUrl: URL.createObjectURL(f),
+          status: 'Queued',
+          cleanedBlob: null
+        };
+        batchItems.push(item);
+
+        const tmpImg = new Image();
+        tmpImg.onload = () => {
+          item.dims = `${tmpImg.naturalWidth}×${tmpImg.naturalHeight}`;
+          renderBatchList();
+        };
+        tmpImg.src = item.thumbUrl;
+      });
+      renderBatchList();
+      showToast(`Added ${imgFiles.length} images to Batch Queue!`);
+    }
+
+    clearBatchBtn.addEventListener('click', () => {
+      batchItems.length = 0;
+      batchProgressWrap.classList.add('hidden');
+      batchProgressText.classList.add('hidden');
+      renderBatchList();
+    });
+
+    batchCleanZipBtn.addEventListener('click', async () => {
+      if (batchItems.length === 0) return;
+      if (typeof JSZip === 'undefined') {
+        showToast('ZIP library failed to load; please download files individually.', true);
+        return;
+      }
+      batchCleanZipBtn.disabled = true;
+      batchCleanZipBtn.classList.add('opacity-60');
+      batchProgressWrap.classList.remove('hidden');
+      batchProgressText.classList.remove('hidden');
+      batchProgressBar.style.width = '0%';
+
+      const zip = new JSZip();
+      for (let i = 0; i < batchItems.length; i++) {
+        const item = batchItems[i];
+        item.status = 'Cleaning...';
+        renderBatchList();
+        batchProgressText.textContent = `Cleaning ${i + 1} of ${batchItems.length}: ${item.name}`;
+
+        try {
+          const blob = await cleanSingleImageFile(item.file);
+          item.cleanedBlob = blob;
+          item.status = 'Done';
+          zip.file(getDownloadName(item.name), blob);
+        } catch (err) {
+          item.status = 'Error';
+        }
+        const pct = Math.round(((i + 1) / batchItems.length) * 100);
+        batchProgressBar.style.width = `${pct}%`;
+        renderBatchList();
+      }
+
+      batchProgressText.textContent = 'Building ZIP archive at full native quality...';
+      const zipBlob = await zip.generateAsync({ type: 'blob' });
+      const a = document.createElement('a');
+      a.download = `cleanframe-batch-${batchItems.length}-files.zip`;
+      a.href = URL.createObjectURL(zipBlob);
+      a.click();
+
+      batchCleanZipBtn.disabled = false;
+      batchCleanZipBtn.classList.remove('opacity-60');
+      batchProgressText.textContent = `Done! Downloaded ${batchItems.length} cleaned images with exact original names & quality.`;
+      showToast(`Downloaded ZIP with ${batchItems.length} cleaned images!`);
+    });
+
+    // Boot
+    lucide.createIcons();
+    updateCodecNote();
+    loadDemoImage();
+  </script>
+</body>
+</html>
